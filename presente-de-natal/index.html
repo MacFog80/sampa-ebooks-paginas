@@ -285,7 +285,8 @@ footer a{color:var(--gold-l)}
         <div class="orn" aria-hidden="true"><i></i><b></b><i></i></div>
         <h3 class="serif gold" id="okh">Seu presente é seu!</h3>
         <p id="okp"></p>
-        <p id="dl" hidden><a class="btn" id="baixar" href="#" download>Baixar o meu presente</a></p>
+        <p id="dl" hidden><a class="btn" id="baixar" href="#" target="_blank" rel="noopener" download>Baixar o meu presente</a></p>
+        <p id="ig" hidden style="font-size:14px;opacity:.85;margin-top:14px">Está no Instagram? Se o download não iniciar, toque em ⋯ no canto da tela e escolha <b>Abrir no navegador</b>.</p>
         <p class="serif gold" style="font-size:26px;font-style:italic;margin-top:26px">Feliz e Santo Natal.</p>
       </div>
     </div>
@@ -315,12 +316,14 @@ footer a{color:var(--gold-l)}
 
 <script>
 /* ===================== CONFIGURE AQUI =====================
-   LEADS_URL: endereço do "App da Web" do Google Apps Script (termina em /exec).
-              Cada cadastro vira uma linha na planilha do Google e o script
-              envia o e-mail com o presente. Passo a passo no repositório: configuracao/presente-de-natal/COMO-CONFIGURAR.md
-   PDF_URL:   arquivo do e-book. Basta colocar o PDF nesta mesma pasta com
-              este nome; a página só mostra o botão de download se o PDF existir.
+   SB_URL / SB_KEY: projeto Supabase Sampa-Campanhas (chave PUBLICA; a tabela so aceita INSERT).
+                    Cada cadastro e gravado em presente_natal_leads. Se a gravacao falhar, o
+                    cadastro fica guardado no aparelho e e reenviado na proxima visita.
+   LEADS_URL: (opcional) Apps Script do Google, copia extra para planilha/e-mail. Pode ficar vazio.
+   PDF_URL:   arquivo do e-book, na mesma pasta desta pagina.
    ========================================================== */
+var SB_URL    = "https://tqbfkswdetprjxpkcmwp.supabase.co";
+var SB_KEY    = "sb_publishable_jWxGMjasL3VMGykXZGHO5g_n4uNy0-u";
 var LEADS_URL = "";
 var PDF_URL   = "Caminho-de-Fe-e-Sabedoria_Natal-2026.pdf";
 var CODIGO    = "CFS-NAT2026-V1-ED1";
@@ -332,18 +335,34 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
 
   function err(t){ msg.textContent = t; msg.hidden = !t; return false; }
 
-  function enviarLead(d){
-    if (!LEADS_URL) { console.warn('LEADS_URL vazio: o cadastro não foi salvo.'); return Promise.resolve(); }
-    var corpo = new URLSearchParams(d);
-    return fetch(LEADS_URL, { method: 'POST', mode: 'no-cors', body: corpo }).catch(function(){});
+  var FILA = 'cfs_leads_pendentes';
+  function fila(){ try { return JSON.parse(localStorage.getItem(FILA) || '[]'); } catch(e){ return []; } }
+  function salvarFila(q){ try { localStorage.setItem(FILA, JSON.stringify(q)); } catch(e){} }
+
+  /* grava no Supabase e confirma de verdade (r.ok); e-mail repetido conta como gravado */
+  function enviarSB(d){
+    return fetch(SB_URL + '/rest/v1/presente_natal_leads?on_conflict=email_norm', {
+      method: 'POST', keepalive: true,
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json',
+                 Prefer: 'return=minimal,resolution=ignore-duplicates' },
+      body: JSON.stringify({ nome: d.nome, nasc: d.nasc, email: d.email, aceite: true,
+                             codigo: d.codigo, origem: d.origem.slice(0, 300), campanha: d.campanha.slice(0, 150) })
+    }).then(function(r){ return r.ok; }).catch(function(){ return false; });
   }
 
-  function pdfExiste(){
-    if (!PDF_URL) return Promise.resolve(false);
-    return fetch(PDF_URL, { method: 'HEAD', cache: 'no-store' })
-      .then(function(r){ return r.ok && /pdf|octet-stream/i.test(r.headers.get('content-type') || ''); })
-      .catch(function(){ return false; });
+  function enviarLegado(d){
+    if (!LEADS_URL) return;
+    try { fetch(LEADS_URL, { method: 'POST', mode: 'no-cors', body: new URLSearchParams(d), keepalive: true }).catch(function(){}); } catch(e){}
   }
+
+  /* reenvia cadastros que ficaram guardados no aparelho por falha de rede */
+  function reenviarPendentes(){
+    var q = fila(); if (!q.length) return;
+    Promise.all(q.map(enviarSB)).then(function(res){
+      salvarFila(q.filter(function(_, i){ return !res[i]; }));
+    });
+  }
+  reenviarPendentes();
 
   f.addEventListener('submit', function(e){
     e.preventDefault(); err('');
@@ -357,17 +376,15 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
     var p = new URLSearchParams(location.search);
     var dados = { nome: nome, nasc: nasc, email: email, aceite: 'sim', codigo: CODIGO,
                   origem: p.get('utm_source') || document.referrer || 'direto', campanha: p.get('utm_campaign') || '' };
-    var limite = new Promise(function(r){ setTimeout(r, 5000); });
-    Promise.all([Promise.race([enviarLead(dados), limite]), pdfExiste()]).then(function(r){
-      var temPdf = r[1];
+    var limite = new Promise(function(r){ setTimeout(function(){ r(false); }, 8000); });
+    Promise.race([enviarSB(dados), limite]).then(function(ok){
+      if (!ok) { var q = fila(); q.push(dados); salvarFila(q); }
+      enviarLegado(dados);
       f.hidden = true; $('#ok').hidden = false;
       $('#okh').textContent = 'Seu presente é seu, ' + nome.split(' ')[0] + '!';
-      if (temPdf) {
-        $('#okp').textContent = 'Toque no botão para baixar o livro e os papéis de parede do Natal.' + (LEADS_URL ? ' Também enviamos uma cópia para ' + email + '.' : '');
-        $('#baixar').href = PDF_URL; $('#dl').hidden = false;
-      } else {
-        $('#okp').textContent = 'Recebemos o seu cadastro. O presente de Natal chegará ao e-mail ' + email + '. Confira também a caixa de spam e promoções.';
-      }
+      $('#okp').textContent = 'Toque no botão para baixar o livro e os papéis de parede do Natal.';
+      $('#baixar').href = PDF_URL; $('#dl').hidden = false;
+      if (/Instagram|FBAN|FBAV|FB_IAB/i.test(navigator.userAgent)) $('#ig').hidden = false;
       $('#ok').focus({ preventScroll: true });
       $('#ok').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
