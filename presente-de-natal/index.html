@@ -275,11 +275,13 @@ footer a{color:var(--gold-l)}
         <input id="nasc" name="nasc" type="date" autocomplete="bday" min="1900-01-01" required>
         <label for="email">E-mail</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="160" placeholder="voce@exemplo.com" required>
+        <label for="whats">WhatsApp (com DDD)</label>
+        <input id="whats" name="whats" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="16" placeholder="(11) 91234-5678" required>
         <div class="hp" aria-hidden="true"><label for="site">Não preencha</label><input id="site" name="site" type="text" tabindex="-1" autocomplete="off"></div>
-        <div class="ck"><input id="aceite" name="aceite" type="checkbox"><label for="aceite">Autorizo o uso do meu nome, data de nascimento e e-mail para o envio deste presente e para contato de Maclean Oliveira Fogaça. Posso pedir a exclusão dos meus dados quando quiser.</label></div>
+        <div class="ck"><input id="aceite" name="aceite" type="checkbox"><label for="aceite">Autorizo o uso do meu nome, data de nascimento, e-mail e WhatsApp para o envio deste presente e para contato de Maclean Oliveira Fogaça. Posso pedir a exclusão dos meus dados quando quiser.</label></div>
         <p class="err" id="msg" role="alert" hidden></p>
         <div class="sub"><button class="btn" type="submit">Quero o presente agora</button></div>
-        <p class="privacy">Seus dados são usados só para enviar o presente e para contato do autor. Nada de spam.</p>
+        <p class="privacy">Seus dados são usados só para enviar o presente e para contato do autor, por e-mail e WhatsApp. Nada de spam.</p>
       </form>
       <div class="ok" id="ok" hidden tabindex="-1">
         <div class="orn" aria-hidden="true"><i></i><b></b><i></i></div>
@@ -333,6 +335,21 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
   var f = $('#form'), msg = $('#msg');
   $('#nasc').max = new Date().toISOString().slice(0, 10);
 
+  function soDigitos(v){ return String(v || '').replace(/\D/g, ''); }
+  /* devolve 55 + DDD + numero, ou '' se invalido (aceita com ou sem +55) */
+  function normalizarWhats(v){
+    var d = soDigitos(v);
+    if (d.length >= 12 && d.indexOf('55') === 0) d = d.slice(2);
+    if (!/^[1-9][0-9]9?[0-9]{8}$/.test(d)) return '';
+    if (d.length === 11 && d.charAt(2) !== '9') return '';
+    return '55' + d;
+  }
+  f.whats.addEventListener('input', function(){
+    var d = soDigitos(f.whats.value).slice(0, 11), o = d;
+    if (d.length > 2) o = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length > 10 ? 7 : 6) + (d.length > (d.length > 10 ? 7 : 6) ? '-' + d.slice(d.length > 10 ? 7 : 6) : '');
+    f.whats.value = o;
+  });
+
   function err(t){ msg.textContent = t; msg.hidden = !t; return false; }
 
   var FILA = 'cfs_leads_pendentes';
@@ -345,7 +362,7 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
       method: 'POST', keepalive: true,
       headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json',
                  Prefer: 'return=minimal,resolution=ignore-duplicates' },
-      body: JSON.stringify({ nome: d.nome, nasc: d.nasc, email: d.email, aceite: true,
+      body: JSON.stringify({ nome: d.nome, nasc: d.nasc, email: d.email, whatsapp: d.whatsapp, aceite: true,
                              codigo: d.codigo, origem: d.origem.slice(0, 300), campanha: d.campanha.slice(0, 150) })
     }).then(function(r){ return r.ok; }).catch(function(){ return false; });
   }
@@ -357,7 +374,7 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
 
   /* reenvia cadastros que ficaram guardados no aparelho por falha de rede */
   function reenviarPendentes(){
-    var q = fila(); if (!q.length) return;
+    var q = fila().filter(function(x){ return x && x.whatsapp; }); salvarFila(q); if (!q.length) return;
     Promise.all(q.map(enviarSB)).then(function(res){
       salvarFila(q.filter(function(_, i){ return !res[i]; }));
     });
@@ -370,11 +387,13 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
     if (nome.length < 5 || nome.split(' ').length < 2) return err('Digite o seu nome completo.');
     if (!nasc || nasc > f.nasc.max || nasc < '1900-01-01') return err('Informe uma data de nascimento válida.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err('Digite um e-mail válido.');
+    var whats = normalizarWhats(f.whats.value);
+    if (!whats) return err('Digite um WhatsApp válido, com DDD. Ex.: (11) 91234-5678.');
     if (!f.aceite.checked) return err('Marque a autorização para continuar.');
     if (f.site.value) return false; /* robô */
     var b = f.querySelector('button'); b.disabled = true; b.textContent = 'Enviando...';
     var p = new URLSearchParams(location.search);
-    var dados = { nome: nome, nasc: nasc, email: email, aceite: 'sim', codigo: CODIGO,
+    var dados = { nome: nome, nasc: nasc, email: email, whatsapp: whats, aceite: 'sim', codigo: CODIGO,
                   origem: p.get('utm_source') || document.referrer || 'direto', campanha: p.get('utm_campaign') || '' };
     var limite = new Promise(function(r){ setTimeout(function(){ r(false); }, 8000); });
     Promise.race([enviarSB(dados), limite]).then(function(ok){

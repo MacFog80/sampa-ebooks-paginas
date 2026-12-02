@@ -7,6 +7,7 @@ create table if not exists public.presente_natal_leads (
   nasc          date not null check (nasc between date '1900-01-01' and current_date),
   email         text not null check (char_length(email) <= 160 and email ~* '^[^\s@]+@[^\s@]+\.[^\s@]{2,}$'),
   email_norm    text generated always as (lower(trim(email))) stored,
+  whatsapp      text check (whatsapp is null or whatsapp ~ '^55[1-9][0-9]9?[0-9]{8}$'),
   aceite        boolean not null check (aceite = true),
   codigo        text,
   origem        text check (char_length(origem) <= 300),
@@ -19,7 +20,7 @@ alter table public.presente_natal_leads enable row level security;
 
 drop policy if exists "anon pode inserir lead" on public.presente_natal_leads;
 create policy "anon pode inserir lead" on public.presente_natal_leads
-  for insert to anon, authenticated with check (aceite = true);
+  for insert to anon, authenticated with check (aceite = true and whatsapp is not null);
 
 revoke all on public.presente_natal_leads from anon, authenticated;
 grant insert on public.presente_natal_leads to anon, authenticated;
