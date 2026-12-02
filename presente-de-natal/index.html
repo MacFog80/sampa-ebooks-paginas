@@ -321,12 +321,13 @@ footer a{color:var(--gold-l)}
    SB_URL / SB_KEY: projeto Supabase Sampa-Campanhas (chave PUBLICA; a tabela so aceita INSERT).
                     Cada cadastro e gravado em presente_natal_leads. Se a gravacao falhar, o
                     cadastro fica guardado no aparelho e e reenviado na proxima visita.
-   LEADS_URL: (opcional) Apps Script do Google, copia extra para planilha/e-mail. Pode ficar vazio.
+   LEADS_URL: function /api/lead (pasta functions/ na raiz do repo): envia cada cadastro por
+              e-mail (Resend) para gifts@sampa.group. Precisa de RESEND_API_KEY no projeto Pages.
    PDF_URL:   arquivo do e-book, na mesma pasta desta pagina.
    ========================================================== */
 var SB_URL    = "https://tqbfkswdetprjxpkcmwp.supabase.co";
 var SB_KEY    = "sb_publishable_jWxGMjasL3VMGykXZGHO5g_n4uNy0-u";
-var LEADS_URL = "";
+var LEADS_URL = "/api/lead";
 var PDF_URL   = "Caminho-de-Fe-e-Sabedoria_Natal-2026.pdf";
 var CODIGO    = "CFS-NAT2026-V1-ED1";
 

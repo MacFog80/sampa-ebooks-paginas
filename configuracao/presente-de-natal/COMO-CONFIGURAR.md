@@ -6,7 +6,21 @@ Página gratuita de captação (sem checkout). Pasta publicada: `presente-de-nat
 Salve o e-book com o nome exato `Caminho-de-Fe-e-Sabedoria_Natal-2026.pdf` dentro de `presente-de-natal/` e suba ao GitHub (limite da Cloudflare Pages: 25 MB por arquivo).
 A página detecta o PDF sozinha: com ele, mostra o botão **Baixar o meu presente** logo após o cadastro; sem ele, diz que o presente chegará por e-mail.
 
-## 2. Guardar os cadastros numa planilha + enviar o e-mail (10 min, grátis)
+## 2. Aviso por e-mail de cada lead (Resend · ativo)
+Cada cadastro é gravado no Supabase pela própria página e também enviado pela function `functions/api/lead.js` (raiz do repo, rota `/api/lead`) para **gifts@sampa.group**, mesmo se a gravação no Supabase falhar.
+
+No projeto Pages `presente-de-natal` > Settings > Variables and Secrets (Production e Preview):
+
+| Variável | Tipo | Valor |
+|---|---|---|
+| `RESEND_API_KEY` | Secret | chave do Resend `Presente-Natal-Pages` |
+| `LEADS_TO` | Text (opcional) | padrão `gifts@sampa.group` |
+| `MAIL_FROM` | Text (opcional) | padrão `Presente de Natal <presente@sampa.school>` (domínio verificado no Resend) |
+
+Depois de salvar as variáveis, faça um novo deploy (Deployments > Retry deployment). Os outros projetos do repo não têm a chave, então a rota fica desligada neles (responde 404).
+Limite do plano Free do Resend: 100 e-mails/dia. Acima disso os avisos falham, mas os leads continuam no Supabase.
+
+## 2b. (Alternativa antiga) Planilha Google via Apps Script
 1. Crie uma planilha no Google Sheets (ex.: "Leads · Presente de Natal 2026").
 2. Menu **Extensões > Apps Script**. Apague o conteúdo e cole `apps-script-leads.gs` inteiro. Salve.
 3. Selecione a função `testar` e clique em **Executar**. Autorize o acesso (planilha e Gmail). Deve aparecer a aba "Leads" com 1 linha de teste e chegar um e-mail para você.
