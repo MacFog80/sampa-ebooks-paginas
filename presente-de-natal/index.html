@@ -357,15 +357,17 @@ var CODIGO    = "CFS-NAT2026-V1-ED1";
   function fila(){ try { return JSON.parse(localStorage.getItem(FILA) || '[]'); } catch(e){ return []; } }
   function salvarFila(q){ try { localStorage.setItem(FILA, JSON.stringify(q)); } catch(e){} }
 
-  /* grava no Supabase e confirma de verdade (r.ok); e-mail repetido conta como gravado */
+  /* grava no Supabase e confirma de verdade (r.ok); e-mail repetido (409) conta como gravado.
+     Sem on_conflict: o "ignorar repetido" exige permissão de leitura na tabela, que o
+     visitante não tem (a API respondia 401 e nada era gravado). */
   function enviarSB(d){
-    return fetch(SB_URL + '/rest/v1/presente_natal_leads?on_conflict=email_norm', {
+    return fetch(SB_URL + '/rest/v1/presente_natal_leads', {
       method: 'POST', keepalive: true,
       headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json',
-                 Prefer: 'return=minimal,resolution=ignore-duplicates' },
+                 Prefer: 'return=minimal' },
       body: JSON.stringify({ nome: d.nome, nasc: d.nasc, email: d.email, whatsapp: d.whatsapp, aceite: true,
                              codigo: d.codigo, origem: d.origem.slice(0, 300), campanha: d.campanha.slice(0, 150) })
-    }).then(function(r){ return r.ok; }).catch(function(){ return false; });
+    }).then(function(r){ return r.ok || r.status === 409; }).catch(function(){ return false; });
   }
 
   function enviarLegado(d){
